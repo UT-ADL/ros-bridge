@@ -446,7 +446,9 @@ def main(args=None):
                     data = od_file.read()
                 carla_world = carla_client.generate_opendrive_world(str(data))
             else:
-                if carla_world.get_map().name != parameters["town"]:
+                # the server names a level by its full path (Carla/Maps/tartu_large_awmini/tartu_large),
+                # the launch by its last part: the level it already has is not loaded again
+                if carla_world.get_map().name.rsplit('/', 1)[-1] != parameters["town"].rsplit('/', 1)[-1]:
                     carla_bridge.loginfo("Loading town '{}' (previous: '{}').".format(
                         parameters["town"], carla_world.get_map().name))
                     carla_world = carla_client.load_world(parameters["town"])
