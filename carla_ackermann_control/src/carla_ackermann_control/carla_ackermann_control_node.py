@@ -46,15 +46,16 @@ class CarlaAckermannControl(CompatibleNode):
             integral_gain=self.get_param("integral_gain", 0.5),
             integral_limit=self.get_param("integral_limit", 1.0),
             integral_band=self.get_param("integral_band", 0.5),
-            throttle_acceleration=self.get_param("throttle_acceleration", 3.0),
+            coasting=self.get_param("coasting", [[0.0, -0.1], [15.0, -0.5]]),
+            throttle_acceleration=self.get_param("throttle_acceleration", [[0.0, 4.0]]),
             brake_deceleration=self.get_param("brake_deceleration", 8.0),
             default_acceleration=self.get_param("default_acceleration", 1.0),
             default_deceleration=self.get_param("default_deceleration", 1.0),
+            throttle_jerk=self.get_param("throttle_jerk", 2.0),
+            brake_jerk=self.get_param("brake_jerk", 6.0),
             stopped_speed=self.get_param("stopped_speed", 0.1),
             hold_brake=self.get_param("hold_brake", 0.5),
             hold_brake_rate=self.get_param("hold_brake_rate", 1.0))
-        # m/s^2 the vehicle loses to its engine with the throttle released, on top of the driving resistance
-        self.engine_deceleration = self.get_param("engine_deceleration", 0.3)
 
         self.control_loop_rate = self.get_param("control_loop_rate", 0.05)
         self.last_ackermann_msg_received_sec =  self.get_time()
@@ -274,14 +275,13 @@ class CarlaAckermannControl(CompatibleNode):
         """
         Throttle and brake for the commanded speed and acceleration
         """
-        # with both pedals released the vehicle loses speed to the driving resistance and to its engine
-        self.info.status.throttle_lower_border = phys.get_vehicle_driving_impedance_acceleration(
-            self.vehicle_info, self.vehicle_status, self.info.output.reverse)
-        self.info.status.brake_upper_border = self.info.status.throttle_lower_border - self.engine_deceleration
-
+        # what the road adds to the vehicle's acceleration, against it uphill
+        slope = -phys.get_slope_force(self.vehicle_info, self.vehicle_status) / phys.get_vehicle_mass(self.vehicle_info)
+        if self.info.output.reverse:
+            slope = -slope
         throttle, brake, wanted, status = self.speed_control.pedals(
             self.info.target.speed_abs, self.info.target.accel, self.info.current.speed_abs,
-            self.info.status.brake_upper_border, time_step, self.info.output.brake)
+            slope, time_step, self.info.output.brake)
         self.info.output.throttle = throttle
         self.info.output.brake = brake
         self.info.output.hand_brake = False
