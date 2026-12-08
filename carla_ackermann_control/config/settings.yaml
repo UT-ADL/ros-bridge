@@ -6,13 +6,17 @@ carla_ackermann_control:
     integral_gain: 0.5            # 1/s^2, at work within integral_band of the commanded speed
     integral_limit: 1.0           # m/s^2
     integral_band: 0.5            # m/s
-    # what the vehicle does with the pedals
-    throttle_acceleration: 3.0    # m/s^2 at full throttle on the flat
-    brake_deceleration: 8.0       # m/s^2 that full brake adds to coasting
-    engine_deceleration: 0.3      # m/s^2 lost to the engine with the throttle released, beside the driving resistance
+    # what the vehicle does with the pedals, measured: its acceleration with both released and what full throttle adds
+    # to that, each as [m/s, m/s^2] by speed, and what full brake takes
+    coasting: [[0.0, -0.1], [15.0, -0.5]]
+    throttle_acceleration: [[0.0, 4.0]]
+    brake_deceleration: 8.0       # m/s^2
     # toward the commanded speed when the command names no acceleration of that sign
     default_acceleration: 1.0     # m/s^2
     default_deceleration: 1.0     # m/s^2
+    # how fast the wanted acceleration changes, as a car's pedals are moved
+    throttle_jerk: 2.0            # m/s^3
+    brake_jerk: 6.0               # m/s^3
     # a vehicle commanded to stand is held under stopped_speed, the brake coming on at hold_brake_rate
     stopped_speed: 0.1            # m/s
     hold_brake: 0.5
