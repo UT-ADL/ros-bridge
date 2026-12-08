@@ -15,10 +15,9 @@ The [`carla_ackermann_control` package](https://github.com/carla-simulator/ros-b
 
 ### Configuration
 
-Parameters can be set both initially in a [configuration file][ackermanconfig] when using both ROS 1 and ROS 2 and during runtime via ROS [dynamic reconfigure][rosdynamicreconfig] in ROS 1. 
+The pedals follow from the commanded speed and acceleration without the vehicle's measured acceleration: the wanted acceleration is the speed error times `speed_gain`, held within the commanded acceleration, and throttle and brake are read off what the vehicle does with them (`throttle_acceleration`, `brake_deceleration`, `engine_deceleration`). A commanded speed of zero is reached with the commanded deceleration, and the vehicle is then held by the brake. The parameters are set in a [configuration file][ackermanconfig]; `speed_control.py` describes each.
 
 [ackermanconfig]: https://github.com/carla-simulator/ros-bridge/blob/master/carla_ackermann_control/config/settings.yaml
-[rosdynamicreconfig]: https://wiki.ros.org/dynamic_reconfigure
 
 ---
 

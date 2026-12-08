@@ -1,0 +1,66 @@
+"""The speed control against a vehicle that does with its pedals what the control was told, and one that does not."""
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'carla_ackermann_control'))
+from speed_control import SpeedControl  # noqa: E402  pylint: disable=wrong-import-position
+
+STEP, COASTING = 0.05, -0.4
+
+
+def drive(control, commands, speed=0.0, throttle_acceleration=3.0, brake_deceleration=8.0, placed=None):
+    """[(seconds, target speed, acceleration)] driven through; the speeds, accelerations and pedals of every step."""
+
+    speeds, accelerations, pedals, brake, now = [], [], [], 0.0, 0.0
+    for seconds, target, commanded in commands:
+        for _ in range(int(round(seconds / STEP))):
+            if placed is not None and abs(now - placed[0]) < STEP / 2:
+                speed = placed[1]
+            throttle, brake, _, _ = control.pedals(target, commanded, speed, COASTING, STEP, brake)
+            acceleration = COASTING + throttle * (throttle_acceleration - COASTING) - brake * brake_deceleration
+            if speed <= 0.0 and acceleration < 0.0:
+                acceleration = 0.0
+            speed = max(0.0, speed + acceleration * STEP)
+            now += STEP
+            speeds.append(speed)
+            accelerations.append(acceleration)
+            pedals.append((throttle, brake))
+    return speeds, accelerations, pedals
+
+
+class TestSpeedControl(unittest.TestCase):
+
+    def test_the_commanded_acceleration_to_the_commanded_speed_without_overshoot(self):
+        speeds, accelerations, _ = drive(SpeedControl(), [(15.0, 10.0, 1.5)])
+        self.assertAlmostEqual(max(accelerations), 1.5, places=2)
+        self.assertAlmostEqual(speeds[int(4.0 / STEP)], 6.0, delta=0.1)   # 1.5 m/s^2 for four seconds
+        self.assertLess(max(speeds), 10.05)
+        self.assertAlmostEqual(speeds[-1], 10.0, delta=0.05)
+
+    def test_a_stop_at_the_commanded_deceleration_and_a_hold_that_comes_on_softly(self):
+        speeds, accelerations, pedals = drive(SpeedControl(), [(10.0, 0.0, -2.0)], speed=10.0)
+        self.assertAlmostEqual(min(accelerations), -2.0, places=2)   # not the vehicle's hardest braking
+        self.assertEqual(speeds[-1], 0.0)
+        self.assertAlmostEqual(pedals[-1][1], 0.5)
+        brakes = [brake for _, brake in pedals]
+        self.assertLessEqual(max(b - a for a, b in zip(brakes, brakes[1:])), 0.05 + 1e-9)
+
+    def test_no_named_acceleration_is_the_default_one(self):
+        _, accelerations, _ = drive(SpeedControl(default_acceleration=0.8, default_deceleration=1.2), [(3.0, 10.0, 0.0), (3.0, 0.0, 0.0)])
+        self.assertAlmostEqual(max(accelerations), 0.8, places=2)
+        self.assertAlmostEqual(min(accelerations), -1.2, places=2)
+
+    def test_a_speed_given_from_outside_moves_no_brake(self):
+        # standing with a route, then put at 11 m/s as a scenario begins: the pedal stays on the throttle
+        _, _, pedals = drive(SpeedControl(), [(4.0, 11.0, 1.0)], placed=(1.0, 11.0))
+        self.assertEqual(max(brake for _, brake in pedals), 0.0)
+
+    def test_a_vehicle_weaker_than_the_map_still_settles_on_the_commanded_speed(self):
+        speeds, _, _ = drive(SpeedControl(), [(30.0, 10.0, 1.0)], throttle_acceleration=2.0)
+        self.assertAlmostEqual(speeds[-1], 10.0, delta=0.05)
+        self.assertLess(max(speeds), 10.1)
+
+
+if __name__ == '__main__':
+    unittest.main()
