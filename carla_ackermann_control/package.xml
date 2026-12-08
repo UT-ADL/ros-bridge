@@ -22,7 +22,6 @@
   <build_depend condition="$ROS_VERSION == 1">rospy</build_depend>
   <build_depend condition="$ROS_VERSION == 1">roslaunch</build_depend>
   <build_export_depend condition="$ROS_VERSION == 1">rospy</build_export_depend>
-  <exec_depend condition="$ROS_VERSION == 1">dynamic_reconfigure</exec_depend>
   <exec_depend condition="$ROS_VERSION == 1">rospy</exec_depend>
 
   <member_of_group>rosidl_interface_packages</member_of_group>
