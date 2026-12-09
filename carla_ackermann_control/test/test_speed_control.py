@@ -9,7 +9,7 @@ from speed_control import SpeedControl, at  # noqa: E402  pylint: disable=wrong-
 STEP, COASTING, THROTTLE = 0.05, ((0.0, 0.0), (10.0, -0.3)), ((0.0, 4.0), (10.0, 3.5))
 
 
-def drive(control, commands, speed=0.0, weaker=1.0, brake_deceleration=8.0, placed=None):
+def drive(control, commands, speed=0.0, weaker=1.0, brake_deceleration=8.0, placed=None, drag=0.0):
     """[(seconds, target speed, acceleration)] driven through; the speeds, accelerations and pedals of every step."""
 
     speeds, accelerations, pedals, brake, now = [], [], [], 0.0, 0.0
@@ -18,7 +18,7 @@ def drive(control, commands, speed=0.0, weaker=1.0, brake_deceleration=8.0, plac
             if placed is not None and abs(now - placed[0]) < STEP / 2:
                 speed = placed[1]
             throttle, brake, _, _ = control.pedals(target, commanded, speed, 0.0, STEP, brake)
-            acceleration = at(COASTING, speed) + throttle * at(THROTTLE, speed) * weaker - brake * brake_deceleration
+            acceleration = at(COASTING, speed) - drag * speed + throttle * at(THROTTLE, speed) * weaker - brake * brake_deceleration
             if speed <= 0.0 and acceleration < 0.0:
                 acceleration = 0.0
             speed = max(0.0, speed + acceleration * STEP)
@@ -63,8 +63,22 @@ class TestSpeedControl(unittest.TestCase):
     def test_a_vehicle_weaker_than_the_map_still_settles_on_the_commanded_speed(self):
         speeds, _, _ = drive(control(), [(30.0, 10.0, 1.0)], weaker=0.7)
         self.assertAlmostEqual(speeds[-1], 10.0, delta=0.05)
-        self.assertLess(max(speeds), 10.1)
+        self.assertLess(max(speeds), 10.2)   # what the integral holds as the reference arrives
+        self.assertGreater(speeds[int(8.0 / STEP)], 7.0)   # and on the way it keeps to the commanded acceleration, of which it would make 0.7
 
+    def test_a_vehicle_never_measured_is_driven_to_the_commanded_speed(self):
+        # an engine that drags ten times what the picture says, as the Lexus asset's does: 2.6 m/s^2 at 7 m/s, which
+        # is within what the integral may make up
+        speeds, _, _ = drive(control(), [(30.0, 7.0, 1.0), (15.0, 3.0, -1.0), (10.0, 0.0, -2.0)], drag=0.37)
+        self.assertAlmostEqual(speeds[int(30.0 / STEP) - 1], 7.0, delta=0.1)
+        self.assertLess(max(speeds), 7.2)
+        self.assertAlmostEqual(speeds[int(45.0 / STEP) - 1], 3.0, delta=0.1)
+        self.assertEqual(speeds[-1], 0.0)
+
+    def test_a_vehicle_as_measured_is_on_the_reference_and_the_integral_stays_empty(self):
+        speed_control = control()
+        drive(speed_control, [(15.0, 10.0, 1.5), (5.0, 3.0, -2.0)])
+        self.assertAlmostEqual(speed_control.integral, 0.0, delta=0.02)
 
     def test_the_wanted_acceleration_comes_on_as_the_real_car_s_pedals_do(self):
         _, accelerations, _ = drive(control(), [(3.0, 10.0, 2.0)])

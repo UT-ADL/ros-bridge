@@ -43,9 +43,10 @@ class CarlaAckermannControl(CompatibleNode):
 
         self.speed_control = SpeedControl(
             speed_gain=self.get_param("speed_gain", 2.0),
-            integral_gain=self.get_param("integral_gain", 0.5),
-            integral_limit=self.get_param("integral_limit", 1.0),
-            integral_band=self.get_param("integral_band", 0.5),
+            integral_gain=self.get_param("integral_gain", 1.0),
+            integral_limit=self.get_param("integral_limit", 3.0),
+            reference_lead=self.get_param("reference_lead", 1.0),
+            placed_step=self.get_param("placed_step", 1.0),
             coasting=self.get_param("coasting", [[0.0, -0.1], [15.0, -0.5]]),
             throttle_acceleration=self.get_param("throttle_acceleration", [[0.0, 4.0]]),
             brake_deceleration=self.get_param("brake_deceleration", 8.0),
