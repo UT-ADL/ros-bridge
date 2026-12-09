@@ -1,9 +1,12 @@
-# the speed control (speed_control.SpeedControl): the wanted acceleration is the speed error times speed_gain,
-# held within the commanded acceleration, and the pedals follow from what the vehicle does with them
+# the speed control (speed_control.SpeedControl): a reference speed goes to the commanded one at the commanded
+# acceleration, easing in by speed_gain, and the pedals are set for its acceleration by what the vehicle does with
+# them; a vehicle off the reference is brought to it by speed_gain and by the integral, which is what drives one
+# whose pedals were never measured
 speed_gain: 2.0               # 1/s
-integral_gain: 0.5            # 1/s^2, at work within integral_band of the commanded speed
-integral_limit: 1.0           # m/s^2
-integral_band: 0.5            # m/s
+integral_gain: 1.0            # 1/s^2
+integral_limit: 3.0           # m/s^2
+reference_lead: 1.0           # m/s the reference is at most from the vehicle's speed
+placed_step: 1.0              # m/s between two steps beyond which the vehicle was given its speed from outside
 # what the vehicle does with the pedals, measured: its acceleration with both released and what full throttle adds
 # to that, each as [m/s, m/s^2] by speed, and what full brake takes
 coasting: [[0.0, -0.1], [15.0, -0.5]]
