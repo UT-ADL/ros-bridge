@@ -47,6 +47,9 @@ class CarlaRosBridge(CompatibleNode):
 
     with open(os.path.join(os.path.dirname(__file__), "CARLA_VERSION")) as f:
         CARLA_VERSION = f.read()[:-1]
+    # the versions of the CARLA python module the bridge also runs with, beside its own: nothing it calls differs
+    # between them (the server on Neuron is 0.9.15)
+    COMPATIBLE_CARLA_VERSIONS = ("0.9.15",)
 
     # in synchronous mode, if synchronous_mode_wait_for_vehicle_control_command is True,
     # wait for this time until a next tick is triggered.
@@ -439,9 +442,10 @@ def main(args=None):
 
         # check carla version
         dist = pkg_resources.get_distribution("carla")
-        if LooseVersion(dist.version) != LooseVersion(CarlaRosBridge.CARLA_VERSION):
+        versions = (CarlaRosBridge.CARLA_VERSION,) + CarlaRosBridge.COMPATIBLE_CARLA_VERSIONS
+        if LooseVersion(dist.version) not in [LooseVersion(version) for version in versions]:
             carla_bridge.logfatal("CARLA python module version {} required. Found: {}".format(
-                CarlaRosBridge.CARLA_VERSION, dist.version))
+                " or ".join(versions), dist.version))
             sys.exit(1)
 
         if LooseVersion(carla_client.get_server_version()) != \
