@@ -18,6 +18,7 @@ try:
 except ImportError:
     import Queue as queue
 import sys
+import time
 from distutils.version import LooseVersion
 from threading import Thread, Lock, Event
 
@@ -163,8 +164,15 @@ class CarlaRosBridge(CompatibleNode):
 
             self.actor_factory.start()
 
-            # register callback to update actors
-            self.on_tick_id = self.carla_world.on_tick(self._carla_time_tick)
+            # a thread updates the actors from the newest frame the client has, with no callback on the
+            # server's ticks: the CARLA client hands a callback the frames in order and holds its own
+            # picture of the world back meanwhile, so with a server on its own clock (hundreds of frames
+            # a second without rendering) an update of 30 ms worked through a backlog and published the
+            # world as it was about a second before, and a callback that only noted the frame, waiting
+            # for the interpreter at every one, still a third of a second
+            self.asynchronous_mode_update_thread = Thread(
+                target=self._asynchronous_mode_update)
+            self.asynchronous_mode_update_thread.start()
 
         # services configuration.
         self._registered_actors = []
@@ -308,27 +316,23 @@ class CarlaRosBridge(CompatibleNode):
                                                                                 self._expected_ego_vehicle_control_command_ids))
                     self._all_vehicle_control_commands_received.clear()
 
-    def _carla_time_tick(self, carla_snapshot):
+    def _asynchronous_mode_update(self):
         """
-        Private callback registered at carla.World.on_tick()
-        to trigger cyclic updates.
-
-        After successful locking the update mutex
-        (only perform trylock to respect bridge processing time)
-        the clock and the children are updated.
+        Update thread of the asynchronous mode: the clock and the children are updated
+        from the newest frame the client has, the frames that arrived while the
+        previous update ran are skipped.
         Finally the ROS messages collected to be published are sent out.
-
-        :param carla_timestamp: the current carla time
-        :type carla_timestamp: carla.Timestamp
-        :return:
         """
-        if not self.shutdown.is_set():
+        while not self.shutdown.is_set() and roscomp.ok():
+            carla_snapshot = self.carla_world.get_snapshot()
             if self.timestamp_last_run < carla_snapshot.timestamp.elapsed_seconds:
                 self.timestamp_last_run = carla_snapshot.timestamp.elapsed_seconds
                 self.update_clock(carla_snapshot.timestamp)
                 self.status_publisher.set_frame(carla_snapshot.frame)
                 self._update(carla_snapshot.frame,
                              carla_snapshot.timestamp.elapsed_seconds)
+            else:
+                time.sleep(0.001)   # no frame since: a server that renders is slower than the update
 
     def _update(self, frame_id, timestamp):
         """
@@ -374,8 +378,7 @@ class CarlaRosBridge(CompatibleNode):
         self.loginfo("Shutting down...")
         self.shutdown.set()
         if not self.sync_mode:
-            if self.on_tick_id:
-                self.carla_world.remove_on_tick(self.on_tick_id)
+            self.asynchronous_mode_update_thread.join()
             self.actor_factory.thread.join()
         else:
             self.synchronous_mode_update_thread.join()
